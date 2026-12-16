@@ -2818,6 +2818,27 @@ test_verify_one_file! {
 }
 
 test_verify_one_file! {
+    #[test] test_tuple_clone_where_conflict verus_code! {
+        // Rust rules out the overlap using Send, which Verus erases, so the conflict
+        // checker needs the tuple Clone impls to see that both impls apply to (NotSend,).
+        use vstd::prelude::*;
+        struct NotSend;
+        impl !Send for NotSend {}
+        impl Clone for NotSend {
+            fn clone(&self) -> Self { NotSend }
+        }
+        trait T { spec fn f() -> int; }
+        impl T for (NotSend,) { spec fn f() -> int { 100 } }
+        impl<A: Send> T for (A,) where (A,): Clone { spec fn f() -> int { 200 } }
+
+        proof fn test() ensures false {
+            assert(<(NotSend,) as T>::f() == 100);
+            assert(<(NotSend,) as T>::f() == 200);
+        }
+    } => Err(err) => assert_vir_error_msg(err, "conflicting implementations")
+}
+
+test_verify_one_file! {
     #[test] test_tuples_and_marker_traits verus_code! {
         use vstd::prelude::*;
 
